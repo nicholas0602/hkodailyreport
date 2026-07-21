@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HK Weather Forecast Card Minimal</title>
+  <style>
+    :root {
+      --bg: #fff;
+      --fg: #000;
+      --muted: #333;
+      --line: #000;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 280px;
+      height: 120px;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: Arial, "Noto Sans TC", sans-serif;
+    }
+
+    body {
+      border: 2px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .wrap {
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 6px;
+    }
+
+    .title {
+      font-size: 14px;
+      line-height: 1.05;
+      font-weight: 700;
+      border-bottom: 2px solid var(--line);
+      padding-bottom: 4px;
+    }
+
+    .main {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      overflow: hidden;
+    }
+
+    .headline {
+      font-size: 12px;
+      line-height: 1.15;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .text {
+      font-size: 11px;
+      line-height: 1.18;
+      color: var(--fg);
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 5;
+      white-space: normal;
+      word-break: break-word;
+    }
+
+    .error {
+      font-size: 12px;
+      line-height: 1.2;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="title">本港地區天氣預測</div>
+    <div id="content" class="main"><div>讀取中…</div></div>
+  </main>
+
+  <script>
+    const API_URL = 'https://rss.weather.gov.hk/rss/LocalWeatherForecast_uc.xml';
+    const contentEl = document.getElementById('content');
+
+    const clean = s => (s || '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    function extractForecastAndOutlook(xmlText) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlText, 'text/xml');
+
+      const items = [...doc.querySelectorAll('item')];
+      const combined = items.map(item => {
+        const title = clean(item.querySelector('title')?.textContent || '');
+        const desc = clean(item.querySelector('description')?.textContent || '');
+        return `${title}\n${desc}`.trim();
+      }).join('\n');
+
+      const m = combined.match(/本港地區(?:今晚及明日|今日及明日|天氣)預測[:：]\s*([\s\S]*?)(?:展望[:：])([\s\S]*)/);
+      if (m) {
+        return {
+          forecast: clean(m[1]),
+          outlook: clean(m[2])
+        };
+      }
+
+      const f = combined.match(/本港地區(?:今晚及明日|今日及明日|天氣)預測[:：]\s*([\s\S]*)/);
+      if (f) {
+        const text = clean(f[1]);
+        const parts = text.split(/展望[:：]/);
+        return {
+          forecast: clean(parts[0] || ''),
+          outlook: clean(parts[1] || '')
+        };
+      }
+
+      return { forecast: '', outlook: '' };
+    }
+
+    function render(data) {
+      const forecast = data.forecast || '未能讀取本港地區天氣預測';
+      const outlook = data.outlook ? `展望：${data.outlook}` : '';
+
+      contentEl.innerHTML = `
+        <div class="headline">${forecast}</div>
+        <div class="text">${outlook}</div>
+      `;
+    }
+
+    async function loadForecast() {
+      try {
+        const res = await fetch(API_URL, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const xmlText = await res.text();
+        const data = extractForecastAndOutlook(xmlText);
+        render(data);
+      } catch (err) {
+        contentEl.innerHTML = `<div class="error">未能讀取天文台資料。<br>${err.message}</div>`;
+      }
+    }
+
+    loadForecast();
+  </script>
+</body>
+</html>
